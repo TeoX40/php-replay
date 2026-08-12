@@ -20,7 +20,7 @@ final class RecordingSerializerTest extends TestCase
         $serializer = new RecordingSerializer();
         $recording = new Recording(
             'create-order',
-            new RecordedRequest('POST', '/api/orders?dry=1', ['dry' => '1'], ['Content-Type' => 'application/json'], ['product_id' => 15]),
+            new RecordedRequest('POST', '/api/orders', ['dry' => '1'], ['Content-Type' => 'application/json'], ['product_id' => 15]),
             new RecordedResponse(201, ['Content-Type' => 'application/json'], ['id' => 42]),
             new DateTimeImmutable('2026-08-12T19:30:00+02:00'),
         );

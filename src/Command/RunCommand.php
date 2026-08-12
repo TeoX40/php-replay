@@ -14,6 +14,7 @@ use PhpReplay\Normalize\JsonNormalizer;
 use PhpReplay\Normalize\TextNormalizer;
 use PhpReplay\Replay\Replayer;
 use PhpReplay\Replay\ReplayRunner;
+use PhpReplay\Security\Redactor;
 use PhpReplay\Storage\JsonFileStorage;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -50,6 +51,7 @@ final class RunCommand extends Command
                 (bool) $input->getOption('allow-unsafe'),
             );
             $results = $runner->run();
+            $skipped = $runner->skippedCount();
         } catch (Throwable $exception) {
             $io->error($exception->getMessage());
 
@@ -57,7 +59,11 @@ final class RunCommand extends Command
         }
 
         if ($results === []) {
-            $io->warning('No recordings found.');
+            if ($skipped > 0) {
+                $io->warning(sprintf('No recordings were replayed; %d unsafe recording(s) skipped. Use --allow-unsafe to include them.', $skipped));
+            } else {
+                $io->warning('No recordings found.');
+            }
 
             return Command::SUCCESS;
         }
@@ -78,6 +84,9 @@ final class RunCommand extends Command
 
         $io->newLine();
         $io->writeln(sprintf('%d passed, %d failed.', count($results) - $failed, $failed));
+        if ($skipped > 0) {
+            $io->writeln(sprintf('%d skipped.', $skipped));
+        }
 
         return $failed === 0 ? Command::SUCCESS : Command::FAILURE;
     }
@@ -104,7 +113,11 @@ final class RunCommand extends Command
 
         return new ReplayRunner(
             new JsonFileStorage($storagePath),
-            new Replayer(new HttpClient($config->baseUrl), $comparator),
+            new Replayer(
+                new HttpClient($config->baseUrl),
+                $comparator,
+                new Redactor($config->redactHeaders, $config->redactFields),
+            ),
             $allowUnsafe ? null : $config->methods,
         );
     }
@@ -113,7 +126,7 @@ final class RunCommand extends Command
     {
         return sprintf(
             '  - %s (%s): expected %s, got %s',
-            $difference->path,
+            $this->displayPath($difference->path),
             $difference->type,
             $this->displayValue($difference->expected),
             $this->displayValue($difference->actual),
@@ -124,7 +137,22 @@ final class RunCommand extends Command
     {
         $encoded = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
-        return $encoded === false ? get_debug_type($value) : $encoded;
+        if ($encoded === false) {
+            return get_debug_type($value);
+        }
+
+        $limit = 500;
+
+        return strlen($encoded) > $limit
+            ? substr($encoded, 0, $limit).'… (truncated)'
+            : $encoded;
+    }
+
+    private function displayPath(string $path): string
+    {
+        $encoded = json_encode($path, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        return is_string($encoded) ? substr($encoded, 1, -1) : 'difference';
     }
 
     private function isAbsolutePath(string $path): bool

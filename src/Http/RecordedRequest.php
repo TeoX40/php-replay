@@ -27,6 +27,7 @@ final readonly class RecordedRequest
             $uri === ''
             || $uri[0] !== '/'
             || str_starts_with($uri, '//')
+            || str_contains($uri, '?')
             || str_contains($uri, '\\')
             || preg_match('/[\x00-\x20\x7f]/', $uri) === 1
             || parse_url($uri, PHP_URL_SCHEME) !== null
@@ -61,6 +62,7 @@ final readonly class RecordedRequest
             }
 
             if (is_string($value)) {
+                self::assertHeaderValue($name, $value);
                 continue;
             }
 
@@ -72,7 +74,16 @@ final readonly class RecordedRequest
                 if (!is_string($item)) {
                     throw new InvalidArgumentException(sprintf('Request header "%s" must contain strings only.', $name));
                 }
+
+                self::assertHeaderValue($name, $item);
             }
+        }
+    }
+
+    private static function assertHeaderValue(string $name, string $value): void
+    {
+        if (str_contains($value, "\r") || str_contains($value, "\n") || str_contains($value, "\0")) {
+            throw new InvalidArgumentException(sprintf('Request header "%s" contains forbidden control characters.', $name));
         }
     }
 }

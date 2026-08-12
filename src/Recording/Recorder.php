@@ -26,7 +26,7 @@ final readonly class Recorder
         $recording = new Recording(
             $name ?? $this->defaultName($request),
             $this->redactor->redactRequest($request),
-            $response,
+            $this->redactor->redactResponse($response),
             new DateTimeImmutable(),
         );
 

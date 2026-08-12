@@ -57,6 +57,39 @@ final class ReplayRunnerTest extends TestCase
             }
         };
 
-        self::assertSame([], (new ReplayRunner($storage, new Replayer($client, new Comparator())))->run());
+        $runner = new ReplayRunner($storage, new Replayer($client, new Comparator()));
+
+        self::assertSame([], $runner->run());
+        self::assertSame(1, $runner->skippedCount());
+    }
+
+    public function testRedactsFreshResponseSecretsBeforeComparisonAndReporting(): void
+    {
+        $recording = new Recording(
+            'profile',
+            new RecordedRequest('GET', '/profile'),
+            new RecordedResponse(200, ['content-type' => 'application/json'], ['ok' => true]),
+        );
+        $storage = new class ($recording) implements StorageInterface {
+            public function __construct(private Recording $recording) {}
+            public function save(Recording $recording): void {}
+            public function all(): iterable { yield $this->recording; }
+        };
+        $client = new class implements ReplayHttpClientInterface {
+            public function send(RecordedRequest $request): RecordedResponse
+            {
+                return new RecordedResponse(
+                    200,
+                    ['content-type' => 'application/json', 'set-cookie' => 'session=secret'],
+                    ['ok' => true, 'access_token' => 'fresh-secret'],
+                );
+            }
+        };
+
+        $result = (new ReplayRunner($storage, new Replayer($client, new Comparator())))->run()[0];
+
+        self::assertSame('[REDACTED]', $result->actualResponse->headers['set-cookie']);
+        self::assertSame('[REDACTED]', $result->actualResponse->body['access_token']);
+        self::assertSame('[REDACTED]', $result->comparison->differences[0]->actual);
     }
 }

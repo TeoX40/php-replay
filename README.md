@@ -108,7 +108,7 @@ FAIL get-products-15
 
 ## Symfony connector
 
-The Symfony connector listens to `kernel.response`, converts the final main request and response into php-replay domain objects, redacts sensitive request data, and writes the recording.
+The Symfony connector listens to `kernel.response`, converts the final main request and response into php-replay domain objects, redacts sensitive request and response data, and writes the recording.
 
 Register the connector in `config/services.yaml`:
 
@@ -409,7 +409,7 @@ Proxy-Authorization
 X-Api-Key
 ```
 
-Default redacted request-body fields:
+Default redacted request query, request-body, and response-body fields:
 
 ```text
 password
@@ -421,7 +421,7 @@ secret
 api_key
 ```
 
-Redaction is case-insensitive and recursively applies to nested array fields. Redacted values are stored as `[REDACTED]`.
+Redaction is case-insensitive and recursively applies to nested array fields. JSON and URL-encoded payloads are decoded before redaction. Response `Set-Cookie` headers are always redacted. Redacted response values act as comparison wildcards, so fresh secret values do not cause false failures.
 
 Additional protections include:
 
@@ -429,9 +429,11 @@ Additional protections include:
 - version validation before deserialization;
 - safe filename slugging;
 - exclusive file creation without automatic overwrite;
+- `0700` recording-directory and `0600` recording-file permissions;
 - rejection of absolute request URLs;
 - replay destinations derived only from trusted local configuration;
 - redirects disabled during replay to prevent destination-host escape;
+- removal of `Host`, hop-by-hop, stale content-length, and redacted credential headers before replay;
 - symbolic-link recording files skipped during loading.
 
 Safe defaults reduce accidental disclosure but cannot recognize every application-specific secret. Add your own header and field names, and inspect recordings before sharing or committing them.
@@ -456,7 +458,7 @@ The CLI is suitable for scripts and CI:
 
 | Code | Meaning |
 | ---: | --- |
-| `0` | All executed recordings passed, or no recordings were found |
+| `0` | All executed recordings passed, no recordings were found, or only unsafe recordings were explicitly skipped |
 | `1` | One or more responses changed |
 | `2` | Configuration, storage, HTTP, or runtime error |
 
@@ -555,7 +557,7 @@ Add precise paths to `ignore_json`. Prefer ignoring the smallest dynamic field r
 
 ### POST recordings are not replayed
 
-This is expected. Use `--allow-unsafe` deliberately, or add only safe methods to the normal workflow.
+This is expected. The summary reports these recordings as skipped. Use `--allow-unsafe` deliberately, or add only safe methods to the normal workflow.
 
 ## Limitations
 

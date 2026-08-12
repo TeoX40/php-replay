@@ -24,6 +24,7 @@ final readonly class RecordedResponse
             }
 
             if (is_string($value)) {
+                self::assertHeaderValue($name, $value);
                 continue;
             }
 
@@ -35,7 +36,16 @@ final readonly class RecordedResponse
                 if (!is_string($item)) {
                     throw new InvalidArgumentException(sprintf('Response header "%s" must contain strings only.', $name));
                 }
+
+                self::assertHeaderValue($name, $item);
             }
+        }
+    }
+
+    private static function assertHeaderValue(string $name, string $value): void
+    {
+        if (str_contains($value, "\r") || str_contains($value, "\n") || str_contains($value, "\0")) {
+            throw new InvalidArgumentException(sprintf('Response header "%s" contains forbidden control characters.', $name));
         }
     }
 }

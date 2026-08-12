@@ -10,6 +10,19 @@ use Symfony\Contracts\HttpClient\HttpClientInterface as SymfonyHttpClientInterfa
 
 final class HttpClient implements ReplayHttpClientInterface
 {
+    private const UNSAFE_REPLAY_HEADERS = [
+        'connection',
+        'content-length',
+        'host',
+        'keep-alive',
+        'proxy-authenticate',
+        'proxy-authorization',
+        'te',
+        'trailer',
+        'transfer-encoding',
+        'upgrade',
+    ];
+
     private readonly SymfonyHttpClientInterface $client;
 
     public function __construct(private readonly string $baseUrl, ?SymfonyHttpClientInterface $client = null)
@@ -24,12 +37,12 @@ final class HttpClient implements ReplayHttpClientInterface
 
     public function send(RecordedRequest $request): RecordedResponse
     {
-        if ($request->uri === '' || $request->uri[0] !== '/' || str_starts_with($request->uri, '//') || parse_url($request->uri, PHP_URL_HOST) !== null) {
+        if ($request->uri === '' || $request->uri[0] !== '/' || str_starts_with($request->uri, '//') || str_contains($request->uri, '?') || parse_url($request->uri, PHP_URL_HOST) !== null) {
             throw new InvalidArgumentException('Recorded request URI must be relative and start with "/".');
         }
 
         $options = [
-            'headers' => $request->headers,
+            'headers' => $this->replayHeaders($request->headers),
             'query' => $request->query,
             // A recording must never redirect replay traffic to another host.
             'max_redirects' => 0,
@@ -62,5 +75,34 @@ final class HttpClient implements ReplayHttpClientInterface
         }
 
         return '';
+    }
+
+    /**
+     * @param array<string, string|list<string>> $headers
+     * @return array<string, string|list<string>>
+     */
+    private function replayHeaders(array $headers): array
+    {
+        return array_filter(
+            $headers,
+            static function (string|array $value, string $name): bool {
+                if (in_array(strtolower($name), self::UNSAFE_REPLAY_HEADERS, true)) {
+                    return false;
+                }
+
+                $values = is_array($value) ? $value : [$value];
+
+                if (strtolower($name) === 'content-type') {
+                    foreach ($values as $item) {
+                        if (str_starts_with(strtolower($item), 'multipart/form-data')) {
+                            return false;
+                        }
+                    }
+                }
+
+                return !in_array('[REDACTED]', $values, true);
+            },
+            ARRAY_FILTER_USE_BOTH,
+        );
     }
 }

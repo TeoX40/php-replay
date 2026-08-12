@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace PhpReplay\Compare;
 
+use InvalidArgumentException;
 use PhpReplay\Http\RecordedResponse;
 use PhpReplay\Normalize\HeaderNormalizer;
 use PhpReplay\Normalize\HtmlNormalizer;
 use PhpReplay\Normalize\JsonNormalizer;
 use PhpReplay\Normalize\TextNormalizer;
+use PhpReplay\Security\Redactor;
 
 final readonly class Comparator
 {
@@ -33,17 +35,17 @@ final readonly class Comparator
         $actualHeaders = $this->headerNormalizer->normalize($actual->headers);
         $this->compareHeaders($expectedHeaders, $actualHeaders, $differences);
 
-        $contentType = $this->contentType($expectedHeaders) ?? $this->contentType($actualHeaders);
-        if ($this->isJson($contentType, $expected->body)) {
-            $expectedBody = $this->jsonNormalizer->normalize($expected->body);
-            $actualBody = $this->jsonNormalizer->normalize($actual->body);
+        $expectedContentType = $this->contentType($expected->headers);
+        $actualContentType = $this->contentType($actual->headers);
+        $expectedIsJson = $this->isJson($expectedContentType, $expected->body);
+        $actualIsJson = $this->isJson($actualContentType, $actual->body);
+        $expectedBody = $this->normalizeBody($expected->body, $expectedContentType);
+        $actualBody = $this->normalizeBody($actual->body, $actualContentType);
+
+        if ($expectedIsJson || $actualIsJson) {
             $this->compareJson($expectedBody, $actualBody, '', $differences);
         } else {
-            $normalizer = $this->isHtml($contentType) ? $this->htmlNormalizer : $this->textNormalizer;
-            $expectedBody = $normalizer->normalize($expected->body);
-            $actualBody = $normalizer->normalize($actual->body);
-
-            if ($expectedBody !== $actualBody) {
+            if ($expectedBody !== Redactor::REDACTED && $expectedBody !== $actualBody) {
                 $differences[] = new Difference('body', $expectedBody, $actualBody, Difference::BODY_CHANGED);
             }
         }
@@ -59,6 +61,10 @@ final readonly class Comparator
     private function compareHeaders(array $expected, array $actual, array &$differences): void
     {
         foreach ($expected as $name => $expectedValue) {
+            if ($expectedValue === Redactor::REDACTED) {
+                continue;
+            }
+
             if (!array_key_exists($name, $actual)) {
                 $differences[] = new Difference('headers.'.$name, $expectedValue, null, Difference::HEADER_MISSING);
             } elseif ($expectedValue !== $actual[$name]) {
@@ -80,6 +86,10 @@ final readonly class Comparator
      */
     private function compareJson(mixed $expected, mixed $actual, string $path, array &$differences): void
     {
+        if ($expected === Redactor::REDACTED) {
+            return;
+        }
+
         if (!is_array($expected) || !is_array($actual)) {
             if ($expected !== $actual) {
                 $differences[] = new Difference($path === '' ? 'body' : $path, $expected, $actual, Difference::JSON_VALUE_CHANGED);
@@ -90,6 +100,10 @@ final readonly class Comparator
 
         foreach ($expected as $key => $expectedValue) {
             $childPath = $this->appendJsonPath($path, $key, array_is_list($expected));
+            if ($expectedValue === Redactor::REDACTED) {
+                continue;
+            }
+
             if (!array_key_exists($key, $actual)) {
                 $differences[] = new Difference($childPath, $expectedValue, null, Difference::JSON_VALUE_MISSING);
                 continue;
@@ -124,9 +138,15 @@ final readonly class Comparator
      */
     private function contentType(array $headers): ?string
     {
-        $value = $headers['content-type'] ?? null;
+        foreach ($headers as $name => $value) {
+            if (strtolower($name) !== 'content-type') {
+                continue;
+            }
 
-        return is_array($value) ? ($value[0] ?? null) : $value;
+            return is_array($value) ? ($value[0] ?? null) : $value;
+        }
+
+        return null;
     }
 
     private function isJson(?string $contentType, mixed $body): bool
@@ -138,5 +158,20 @@ final readonly class Comparator
     private function isHtml(?string $contentType): bool
     {
         return $contentType !== null && preg_match('~(?:text/html|application/xhtml\+xml)(?:;|$)~i', $contentType) === 1;
+    }
+
+    private function normalizeBody(mixed $body, ?string $contentType): mixed
+    {
+        if ($this->isJson($contentType, $body)) {
+            try {
+                return $this->jsonNormalizer->normalize($body);
+            } catch (InvalidArgumentException) {
+                return $this->textNormalizer->normalize($body);
+            }
+        }
+
+        return $this->isHtml($contentType)
+            ? $this->htmlNormalizer->normalize($body)
+            : $this->textNormalizer->normalize($body);
     }
 }

@@ -36,4 +36,47 @@ final class HttpClientTest extends TestCase
         self::assertSame(201, $response->status);
         self::assertSame('{"ok":true}', $response->body);
     }
+
+    public function testDropsHostTransportAndRedactedHeaders(): void
+    {
+        $mock = new MockHttpClient(function (string $method, string $url, array $options): MockResponse {
+            self::assertSame('https://target.test/profile', $url);
+            self::assertArrayNotHasKey('host', $options['normalized_headers']);
+            self::assertArrayNotHasKey('content-length', $options['normalized_headers']);
+            self::assertArrayNotHasKey('connection', $options['normalized_headers']);
+            self::assertArrayNotHasKey('authorization', $options['normalized_headers']);
+            self::assertArrayNotHasKey('content-type', $options['normalized_headers']);
+            self::assertArrayHasKey('accept', $options['normalized_headers']);
+
+            return new MockResponse('ok');
+        });
+
+        (new HttpClient('https://target.test', $mock))->send(new RecordedRequest(
+            'GET',
+            '/profile',
+            [],
+            [
+                'Host' => 'legacy.internal',
+                'Content-Length' => '123',
+                'Connection' => 'keep-alive',
+                'Authorization' => '[REDACTED]',
+                'Content-Type' => 'multipart/form-data; boundary=obsolete',
+                'Accept' => 'application/json',
+            ],
+        ));
+    }
+
+    public function testRejectsQueryEmbeddedInUri(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new RecordedRequest('GET', '/products?page=2');
+    }
+
+    public function testRejectsHeaderInjection(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new RecordedRequest('GET', '/', [], ['X-Test' => "safe\r\nHost: evil.test"]);
+    }
 }

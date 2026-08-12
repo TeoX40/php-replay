@@ -33,6 +33,23 @@ final class ComparatorTest extends TestCase
         self::assertSame([], $result->differences());
     }
 
+    public function testIgnoredContentTypeStillDrivesJsonNormalization(): void
+    {
+        $comparator = new Comparator(
+            new JsonNormalizer(),
+            new HtmlNormalizer(),
+            new TextNormalizer(),
+            new HeaderNormalizer(['content-type']),
+        );
+
+        $result = $comparator->compare(
+            new RecordedResponse(200, ['Content-Type' => 'application/json'], ['name' => 'Ada', 'id' => 1]),
+            new RecordedResponse(200, ['content-type' => 'application/json'], '{"id":1,"name":"Ada"}'),
+        );
+
+        self::assertTrue($result->passed());
+    }
+
     public function testItReportsStructuredStatusHeaderAndJsonDifferences(): void
     {
         $result = (new Comparator())->compare(
@@ -70,5 +87,39 @@ final class ComparatorTest extends TestCase
         );
 
         self::assertSame(Difference::HEADER_ADDED, $result->differences[0]->type);
+    }
+
+    public function testJsonBaselineAndHtmlErrorProduceDifferencesInsteadOfException(): void
+    {
+        $result = (new Comparator())->compare(
+            new RecordedResponse(200, ['content-type' => 'application/json'], ['ok' => true]),
+            new RecordedResponse(500, ['content-type' => 'text/html'], '<h1>Error</h1>'),
+        );
+
+        self::assertFalse($result->passed());
+        self::assertContains(Difference::STATUS_CHANGED, array_column($result->differences, 'type'));
+        self::assertContains(Difference::HEADER_CHANGED, array_column($result->differences, 'type'));
+        self::assertContains(Difference::JSON_VALUE_CHANGED, array_column($result->differences, 'type'));
+    }
+
+    public function testInvalidJsonProducesBodyDifferenceInsteadOfException(): void
+    {
+        $result = (new Comparator())->compare(
+            new RecordedResponse(200, ['content-type' => 'application/json'], '{"ok":true}'),
+            new RecordedResponse(200, ['content-type' => 'application/json'], '<invalid>'),
+        );
+
+        self::assertFalse($result->passed());
+        self::assertSame(Difference::JSON_VALUE_CHANGED, $result->differences[0]->type);
+    }
+
+    public function testRedactedExpectedValuesAreWildcards(): void
+    {
+        $result = (new Comparator())->compare(
+            new RecordedResponse(200, ['x-secret' => '[REDACTED]', 'content-type' => 'application/json'], ['access_token' => '[REDACTED]', 'ok' => true]),
+            new RecordedResponse(200, ['content-type' => 'application/json'], ['ok' => true]),
+        );
+
+        self::assertTrue($result->passed());
     }
 }

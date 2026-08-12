@@ -42,7 +42,7 @@ final class PhpReplayServiceProvider extends ServiceProvider
         $this->publishes([$this->configPath() => $this->app->configPath('php-replay.php')], 'php-replay-config');
 
         if ((bool) $this->app['config']->get('php-replay.enabled', false)) {
-            $kernel->pushMiddleware(ReplayMiddleware::class);
+            $kernel->prependMiddleware(ReplayMiddleware::class);
         }
     }
 

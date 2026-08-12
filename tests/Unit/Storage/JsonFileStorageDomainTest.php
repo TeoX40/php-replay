@@ -37,6 +37,9 @@ final class JsonFileStorageDomainTest extends TestCase
 
         self::assertSame(['001-first-unsafe.json', '002-second.json'], array_map('basename', glob($directory . '/*.json') ?: []));
         self::assertEquals([$first, $second], iterator_to_array($storage->all(), false));
+        if (DIRECTORY_SEPARATOR === '/') {
+            self::assertSame(0600, fileperms($directory.'/001-first-unsafe.json') & 0777);
+        }
     }
 
     public function testFailsClosedOnInvalidJson(): void

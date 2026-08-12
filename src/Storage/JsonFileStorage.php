@@ -38,6 +38,10 @@ final class JsonFileStorage implements StorageInterface
             }
 
             try {
+                if (!chmod($path, 0600)) {
+                    throw new RuntimeException(sprintf('Could not secure recording file "%s".', $path));
+                }
+
                 $json = $this->serializer->encode($recording);
                 if (fwrite($handle, $json) !== strlen($json)) {
                     throw new RuntimeException(sprintf('Could not write complete recording file "%s".', $path));
@@ -100,8 +104,12 @@ final class JsonFileStorage implements StorageInterface
             return;
         }
 
-        if (file_exists($this->directory) || (!@mkdir($this->directory, 0775, true) && !is_dir($this->directory))) {
+        if (file_exists($this->directory) || (!@mkdir($this->directory, 0700, true) && !is_dir($this->directory))) {
             throw new RuntimeException(sprintf('Could not create recording directory "%s".', $this->directory));
+        }
+
+        if (!chmod($this->directory, 0700)) {
+            throw new RuntimeException(sprintf('Could not secure recording directory "%s".', $this->directory));
         }
     }
 

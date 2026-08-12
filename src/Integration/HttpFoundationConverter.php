@@ -40,14 +40,17 @@ final class HttpFoundationConverter
 
     private function requestBody(Request $request): mixed
     {
+        $form = $request->request->all();
+        if ($form !== []) {
+            return $form;
+        }
+
         $content = $request->getContent();
         if ($content !== '') {
             return $this->decodeJson($content, (string) $request->headers->get('content-type'));
         }
 
-        $form = $request->request->all();
-
-        return $form === [] ? null : $form;
+        return null;
     }
 
     private function decodeJson(string $content, string $contentType): mixed

@@ -14,7 +14,7 @@ final class PhpReplayServiceProviderEnabledTest extends LaravelServiceProviderTe
         self::assertTrue($this->app->bound(Recorder::class));
         self::assertSame($this->app->make(Recorder::class), $this->app->make(Recorder::class));
 
-        self::assertContains(ReplayMiddleware::class, $this->globalMiddleware());
+        self::assertSame(ReplayMiddleware::class, $this->globalMiddleware()[0]);
 
         $this->get('/')->assertNotFound();
 
