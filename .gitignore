@@ -1,0 +1,42 @@
+# Composer dependencies and local credentials
+/vendor/
+/composer.lock
+/auth.json
+
+# Local php-replay state
+/.replay/
+/php-replay.php
+
+# Environment files may contain secrets
+/.env
+/.env.*
+!/.env.example
+
+# Test, analysis, and code-style caches
+/.phpunit.cache/
+/.phpunit.result.cache
+/.php-cs-fixer.cache
+/.phpstan.cache/
+/.phpstan.resultCache
+/.psalm/
+
+# Generated reports and release artifacts
+/coverage/
+/build/
+/dist/
+
+# IDE and editor metadata
+/.idea/
+/.vscode/
+/.fleet/
+*.swp
+*.swo
+*~
+
+# Operating-system metadata
+.DS_Store
+Thumbs.db
+
+# Local logs and temporary files
+/*.log
+/*.tmp

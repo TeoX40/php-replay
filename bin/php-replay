@@ -1,0 +1,31 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use PhpReplay\Command\RecordCommand;
+use PhpReplay\Command\RunCommand;
+use Symfony\Component\Console\Application;
+
+$autoloaders = [
+    dirname(__DIR__) . '/vendor/autoload.php',
+    dirname(__DIR__, 3) . '/autoload.php',
+];
+
+foreach ($autoloaders as $autoloader) {
+    if (is_file($autoloader)) {
+        require $autoloader;
+        break;
+    }
+}
+
+if (!class_exists(Application::class)) {
+    fwrite(STDERR, "Unable to find Composer autoloader. Run composer install.\n");
+    exit(2);
+}
+
+$application = new Application('PHP Replay', '0.1.0');
+$application->add(new RecordCommand());
+$application->add(new RunCommand());
+$application->setDefaultCommand('run');
+$application->run();

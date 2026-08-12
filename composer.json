@@ -1,0 +1,63 @@
+{
+    "name": "teox40/php-replay",
+    "description": "Record real HTTP behavior and replay it after refactoring legacy PHP applications.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["php", "testing", "golden-master", "http", "replay"],
+    "authors": [
+        {
+            "name": "TeoX40",
+            "homepage": "https://github.com/TeoX40"
+        }
+    ],
+    "require": {
+        "php": ">=8.2",
+        "symfony/console": "^7.2",
+        "symfony/http-client": "^7.2"
+    },
+    "require-dev": {
+        "illuminate/http": "^11.0 || ^12.0",
+        "illuminate/support": "^11.0 || ^12.0",
+        "orchestra/testbench": "^9.0 || ^10.0",
+        "phpunit/phpunit": "^11.5",
+        "symfony/http-kernel": "^7.2"
+    },
+    "suggest": {
+        "illuminate/http": "Required for the Laravel recording middleware (^11.0 or ^12.0).",
+        "illuminate/support": "Required for Laravel service-provider auto-discovery (^11.0 or ^12.0).",
+        "symfony/http-kernel": "Required for the Symfony response subscriber (^7.2)."
+    },
+    "autoload": {
+        "psr-4": {
+            "PhpReplay\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "PhpReplay\\Tests\\": "tests/"
+        }
+    },
+    "bin": [
+        "bin/php-replay"
+    ],
+    "extra": {
+        "laravel": {
+            "providers": [
+                "PhpReplay\\Integration\\Laravel\\PhpReplayServiceProvider"
+            ]
+        }
+    },
+    "support": {
+        "issues": "https://github.com/TeoX40/php-replay/issues",
+        "source": "https://github.com/TeoX40/php-replay"
+    },
+    "config": {
+        "sort-packages": true,
+        "platform": {
+            "php": "8.2.0"
+        },
+        "allow-plugins": {
+            "php-http/discovery": false
+        }
+    }
+}
